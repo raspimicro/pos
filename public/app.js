@@ -1,32 +1,28 @@
 
 const app = document.getElementById("app");
 
-const demoUsers = [
-  { name: "Cash 1", role: "cashier", pin: "1111" },
-  { name: "Cash 2", role: "cashier", pin: "2222" },
-  { name: "Admin", role: "admin", pin: "9999" }
-];
-
-const products = [
-  { id: 1, name: "Waffle", price: 3.00, emoji: "🧇", category: "Food" },
-  { id: 2, name: "Crêpe", price: 3.50, emoji: "🥞", category: "Food" },
-  { id: 3, name: "Hot Chocolate", price: 2.50, emoji: "☕", category: "Drinks" },
-  { id: 4, name: "Tea", price: 2.00, emoji: "🍵", category: "Drinks" },
-  { id: 5, name: "Coffee", price: 2.50, emoji: "☕", category: "Drinks" },
-  { id: 6, name: "Water", price: 1.50, emoji: "💧", category: "Drinks" }
+const loginAccounts = [
+  { username: "cash1", name: "Cash 1", role: "cashier" },
+  { username: "cash2", name: "Cash 2", role: "cashier" },
+  { username: "admin", name: "Admin", role: "admin" }
 ];
 
 let currentUser = null;
 let selectedUser = null;
 let pin = "";
 let cart = [];
-let nextOrderNumber = 1;
+let products = [];
 
 const euro = value =>
   new Intl.NumberFormat("de-DE", {
     style: "currency",
     currency: "EUR"
   }).format(value);
+
+
+// --------------------------------------------------
+// LOGIN
+// --------------------------------------------------
 
 function renderLogin() {
   currentUser = null;
@@ -43,7 +39,7 @@ function renderLogin() {
         <h2>Select your account</h2>
 
         <div class="user-buttons">
-          ${demoUsers.map(user => `
+          ${loginAccounts.map(user => `
             <button class="user-button"
               data-user="${user.name}">
               <span>${user.role === "admin" ? "🛡️" : "👤"}</span>
@@ -85,7 +81,7 @@ function renderLogin() {
 
   document.querySelectorAll(".user-button").forEach(button => {
     button.addEventListener("click", () => {
-      selectedUser = demoUsers.find(
+      selectedUser = loginAccounts.find(
         user => user.name === button.dataset.user
       );
 
@@ -102,6 +98,8 @@ function renderLogin() {
 
       document.getElementById("pin-title").textContent =
         `PIN for ${selectedUser.name}`;
+
+      document.getElementById("login-error").textContent = "";
 
       updatePinDisplay();
     });
@@ -127,6 +125,7 @@ function renderLogin() {
     .addEventListener("click", login);
 }
 
+
 function updatePinDisplay() {
   const display = document.getElementById("pin-display");
 
@@ -137,32 +136,163 @@ function updatePinDisplay() {
   }
 }
 
-function login() {
-  if (!selectedUser) return;
 
-  if (selectedUser.pin !== pin) {
-    document.getElementById("login-error").textContent =
-      "Incorrect PIN. Please try again.";
+async function login() {
+  if (!selectedUser || pin.length !== 4) return;
+
+  const loginButton = document.getElementById("login-button");
+  const errorElement = document.getElementById("login-error");
+
+  loginButton.disabled = true;
+  errorElement.textContent = "Checking PIN...";
+
+  try {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        username: selectedUser.username,
+        pin
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Login failed.");
+    }
+
+    currentUser = {
+      id: data.user.id,
+      username: data.user.username,
+      name: data.user.displayName,
+      role: data.user.role
+    };
 
     pin = "";
+    cart = [];
+
+    if (currentUser.role === "admin") {
+      renderAdmin();
+    } else {
+      renderPOS();
+    }
+
+  } catch (error) {
+    errorElement.textContent = error.message;
+    pin = "";
     updatePinDisplay();
-    return;
-  }
 
-  currentUser = selectedUser;
-  cart = [];
+  } finally {
+    const button = document.getElementById("login-button");
 
-  if (currentUser.role === "admin") {
-    renderAdmin();
-  } else {
-    renderPOS();
+    if (button) {
+      button.disabled = false;
+    }
   }
 }
 
-function renderPOS() {
+
+// --------------------------------------------------
+// SESSION RESTORATION AND LOGOUT
+// --------------------------------------------------
+
+async function restoreSession() {
+  try {
+    const response = await fetch("/api/me", {
+      credentials: "same-origin"
+    });
+
+    if (!response.ok) {
+      renderLogin();
+      return;
+    }
+
+    const data = await response.json();
+
+    if (!data.authenticated || !data.user) {
+      renderLogin();
+      return;
+    }
+
+    currentUser = {
+      id: data.user.id,
+      username: data.user.username,
+      name: data.user.displayName,
+      role: data.user.role
+    };
+
+    cart = [];
+
+    if (currentUser.role === "admin") {
+      renderAdmin();
+    } else {
+      renderPOS();
+    }
+
+  } catch (error) {
+    console.error("Session check failed:", error);
+    renderLogin();
+  }
+}
+
+
+async function logout() {
+  try {
+    await fetch("/api/logout", {
+      method: "POST",
+      credentials: "same-origin"
+    });
+
+  } catch (error) {
+    console.error("Logout request failed:", error);
+  }
+
+  currentUser = null;
+  selectedUser = null;
+  pin = "";
+  cart = [];
+  products = [];
+
+  renderLogin();
+}
+
+
+// --------------------------------------------------
+// PRODUCT LOADING FROM D1
+// --------------------------------------------------
+
+async function loadProducts() {
+  const response = await fetch("/api/products", {
+    credentials: "same-origin"
+  });
+
+  if (!response.ok) {
+    throw new Error("Could not load products.");
+  }
+
+  const data = await response.json();
+
+  return data.products.map(product => ({
+    ...product,
+    price: product.priceCents / 100,
+    emoji: "🛍️"
+  }));
+}
+
+
+// --------------------------------------------------
+// CASHIER POS
+// --------------------------------------------------
+
+async function renderPOS() {
   app.innerHTML = `
     <header class="topbar">
       <div class="topbar-brand">🎄 Christmas POS</div>
+
       <div class="topbar-right">
         <span>${currentUser.name}</span>
         <button class="logout-button" id="logout">Logout</button>
@@ -178,15 +308,8 @@ function renderPOS() {
           </div>
         </div>
 
-        <div class="product-grid">
-          ${products.map(product => `
-            <button class="product-card"
-              data-product="${product.id}">
-              <span class="product-emoji">${product.emoji}</span>
-              <strong>${product.name}</strong>
-              <span class="product-price">${euro(product.price)}</span>
-            </button>
-          `).join("")}
+        <div id="product-grid" class="product-grid">
+          <p>Loading products...</p>
         </div>
       </section>
 
@@ -219,15 +342,11 @@ function renderPOS() {
     </main>
   `;
 
-  document.querySelectorAll(".product-card").forEach(button => {
-    button.addEventListener("click", () => {
-      addProduct(Number(button.dataset.product));
-    });
-  });
+  document.getElementById("logout")
+    .addEventListener("click", logout);
 
-  document.getElementById("logout").addEventListener("click", renderLogin);
-
-  document.getElementById("checkout").addEventListener("click", checkout);
+  document.getElementById("checkout")
+    .addEventListener("click", checkout);
 
   document.getElementById("cancel-order").addEventListener("click", () => {
     if (cart.length === 0) return;
@@ -238,29 +357,86 @@ function renderPOS() {
     }
   });
 
-  updateCart();
-}
+  try {
+    const loadedProducts = await loadProducts();
 
-function addProduct(id) {
-  const product = products.find(item => item.id === id);
-  const existing = cart.find(item => item.id === id);
+    // Avoid rendering products after the user has left the POS screen.
+    if (!document.getElementById("product-grid")) return;
 
-  if (existing) {
-    existing.quantity++;
-  } else {
-    cart.push({ ...product, quantity: 1 });
+    products = loadedProducts;
+
+    const grid = document.getElementById("product-grid");
+
+    if (products.length === 0) {
+      grid.innerHTML = "<p>No products available.</p>";
+      return;
+    }
+
+    grid.innerHTML = products.map(product => `
+      <button class="product-card" data-product="${product.id}">
+        <span class="product-emoji">${product.emoji}</span>
+        <strong>${product.name}</strong>
+        <span class="product-price">${euro(product.price)}</span>
+      </button>
+    `).join("");
+
+    grid.querySelectorAll(".product-card").forEach(button => {
+      button.addEventListener("click", () => {
+        addProduct(Number(button.dataset.product));
+      });
+    });
+
+  } catch (error) {
+    console.error("Product loading failed:", error);
+
+    const grid = document.getElementById("product-grid");
+
+    if (grid) {
+      grid.innerHTML =
+        '<p class="error-message">Could not load products. Please reload the page.</p>';
+    }
   }
 
   updateCart();
 }
 
+
+// --------------------------------------------------
+// SHOPPING CART
+// --------------------------------------------------
+
+function addProduct(id) {
+  const product = products.find(item => item.id === id);
+  const existing = cart.find(item => item.id === id);
+
+  if (!product) return;
+
+  if (existing) {
+    existing.quantity++;
+  } else {
+    cart.push({
+      ...product,
+      quantity: 1
+    });
+  }
+
+  updateCart();
+}
+
+
 function updateCart() {
   const container = document.getElementById("cart-items");
+
   if (!container) return;
 
-  const count = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const count = cart.reduce(
+    (sum, item) => sum + item.quantity,
+    0
+  );
+
   const total = cart.reduce(
-    (sum, item) => sum + item.price * item.quantity, 0
+    (sum, item) => sum + item.price * item.quantity,
+    0
   );
 
   document.getElementById("cart-count").textContent = count;
@@ -296,8 +472,11 @@ function updateCart() {
         product => product.id === Number(button.dataset.id)
       );
 
+      if (!item) return;
+
       if (button.dataset.action === "plus") {
         item.quantity++;
+
       } else {
         item.quantity--;
 
@@ -311,19 +490,21 @@ function updateCart() {
   });
 }
 
+
+// --------------------------------------------------
+// CHECKOUT - TEMPORARY DEMO VERSION
+// --------------------------------------------------
+
 function checkout() {
   if (cart.length === 0) return;
 
   const total = cart.reduce(
-    (sum, item) => sum + item.price * item.quantity, 0
+    (sum, item) => sum + item.price * item.quantity,
+    0
   );
-
-  const orderNumber = String(nextOrderNumber).padStart(3, "0");
 
   const receipt = `
 CHRISTMAS MARKET
-----------------------------
-ORDER NO. ${orderNumber}
 ----------------------------
 ${cart.map(item =>
   `${item.quantity} x ${item.name}\n${euro(item.price * item.quantity)}`
@@ -331,26 +512,33 @@ ${cart.map(item =>
 ----------------------------
 TOTAL: ${euro(total)}
 
-        Enjoy!!
+Enjoy!!
 
 Thank you for your visit!
 `;
 
-  alert("DEMO ORDER #" + orderNumber +
-    "\nTotal: " + euro(total) +
-    "\n\nThis is a prototype. Printing and database storage come later.");
+  alert(
+    "DEMO ORDER\n" +
+    "Total: " + euro(total) +
+    "\n\nThis is still a prototype. Database storage and printing are not implemented yet."
+  );
 
   console.log(receipt);
 
-  nextOrderNumber++;
   cart = [];
   updateCart();
 }
+
+
+// --------------------------------------------------
+// ADMINISTRATION
+// --------------------------------------------------
 
 function renderAdmin() {
   app.innerHTML = `
     <header class="topbar">
       <div class="topbar-brand">🎄 Christmas POS</div>
+
       <div class="topbar-right">
         <span>🛡️ Administrator</span>
         <button class="logout-button" id="logout">Logout</button>
@@ -362,6 +550,7 @@ function renderAdmin() {
       <p>Welcome, ${currentUser.name}.</p>
 
       <div class="admin-grid">
+
         <div class="admin-card">
           <span>🛍️</span>
           <h2>Products & prices</h2>
@@ -403,11 +592,18 @@ function renderAdmin() {
           <p>Review completed and cancelled orders.</p>
           <span class="coming-soon">Coming next</span>
         </div>
+
       </div>
     </main>
   `;
 
-  document.getElementById("logout").addEventListener("click", renderLogin);
+  document.getElementById("logout")
+    .addEventListener("click", logout);
 }
 
-renderLogin();
+
+// --------------------------------------------------
+// APPLICATION START
+// --------------------------------------------------
+
+restoreSession();
