@@ -1,6 +1,15 @@
+
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "christmas-pos",
   "pages_build_output_dir": "./public",
-  "compatibility_date": "2026-11-29"
+  "compatibility_date": "2026-11-29",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "christmas-pos-db",
+      "database_id": "dff22014-a0be-42b3-9a0e-9532157ebd82",
+      "migrations_dir": "migrations"
+    }
+  ]
 }
