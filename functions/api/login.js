@@ -30,7 +30,7 @@ export async function onRequestPost({ request, env }) {
   }
 
   const user = await env.DB.prepare(
-    "SELECT id, username, display_name, role, pin_hash, is_active FROM users WHERE username = ?"
+    "SELECT id, username, display_name, app_role AS role, pin_hash, is_active FROM users WHERE username = ?"
   ).bind(username).first();
 
   const valid = user && user.is_active === 1

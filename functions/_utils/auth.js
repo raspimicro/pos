@@ -1,4 +1,3 @@
-
 const SESSION_DURATION = 8 * 60 * 60;
 const PBKDF2_ITERATIONS = 310000;
 
@@ -121,13 +120,17 @@ export async function getSessionUser(db, request) {
   const tokenHash = await sha256(token);
 
   return await db.prepare(`
-    SELECT users.id, users.username, users.display_name, users.role
+        SELECT
+      users.id,
+      users.username,
+      users.display_name,
+      users.app_role AS role
     FROM sessions
     JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ?
       AND sessions.expires_at > unixepoch()
       AND users.is_active = 1
-  `).bind(tokenHash).first();
+      `).bind(tokenHash).first();
 }
 
 export async function deleteSession(db, request) {

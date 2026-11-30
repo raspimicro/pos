@@ -1,0 +1,48 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#173d32">
+  <title>Customer Display 1</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="customer-display.css">
+</head>
+<body>
+  <main
+    id="customer-display"
+    class="customer-display"
+    data-cashier="cash1"
+  >
+    <header class="customer-header">
+      <div class="customer-brand">Christmas POS</div>
+      <div class="customer-counter">Cash Desk 1</div>
+    </header>
+
+    <section id="customer-cart-view" class="customer-view">
+      <h1>Your order</h1>
+      <div id="customer-cart-items"></div>
+
+      <div class="customer-total">
+        <span>Total</span>
+        <strong id="customer-cart-total">0,00 €</strong>
+      </div>
+    </section>
+
+    <section id="customer-orders-view" class="customer-view hidden">
+      <h1>Order collection</h1>
+      <p class="customer-subtitle">
+        Please have your receipt number ready.
+      </p>
+      <div id="customer-orders"></div>
+    </section>
+
+    <footer class="customer-footer">
+      Thank you for your order!
+    </footer>
+  </main>
+
+  <script src="customer-display.js"></script>
+</body>
+</html>
